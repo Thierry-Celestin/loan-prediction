@@ -4,7 +4,7 @@ An end-to-end machine-learning project around loan approval: a model served thro
 
 ![Python](https://img.shields.io/badge/Python-3.9+-blue) ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688) ![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B) ![Airflow](https://img.shields.io/badge/Orchestration-Airflow-017CEE) ![PostgreSQL](https://img.shields.io/badge/DB-PostgreSQL-336791) ![Docker](https://img.shields.io/badge/Deploy-Docker-2496ED)
 
-> Team project with five contributors (see the end of this file). My contribution is the model, the pipeline and the services listed under *Author*.
+> Team project with five contributors, listed at the end of this file.
 
 ## Architecture
 
