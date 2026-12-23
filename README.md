@@ -1,124 +1,91 @@
-# Loan Approval Prediction Web Application and Monitoring System
+# Loan Approval Prediction: ML Service, Data Pipeline and Monitoring
 
-This repository contains the source code, Airflow DAGs, and documentation for a Loan Approval Prediction System. The system features a web application for loan approval predictions, automated data ingestion, and monitoring tools to ensure data and model integrity.
+An end-to-end machine-learning project around loan approval: a model served through an API, a web application for single and batch predictions, a database of past predictions, and Airflow pipelines that ingest, validate and score incoming data.
 
-## Project Structure
+![Python](https://img.shields.io/badge/Python-3.9+-blue) ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688) ![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B) ![Airflow](https://img.shields.io/badge/Orchestration-Airflow-017CEE) ![PostgreSQL](https://img.shields.io/badge/DB-PostgreSQL-336791) ![Docker](https://img.shields.io/badge/Deploy-Docker-2496ED)
 
-### 1. **Web Application, API, and Database**
+> Team project with five contributors (see the end of this file). My contribution is the model, the pipeline and the services listed under *Author*.
 
-#### **Web Application**
-- Built with Streamlit, providing a user-friendly interface for loan approval predictions.
-- **Prediction Page**: Users can input loan data manually or upload CSVs for batch predictions and receive real-time results.
-- **Past Predictions Page**: Displays historical predictions, filtered by date or input type (manual vs. batch).
+## Architecture
 
-#### **API (Model Service)**
-- Developed with FastAPI to serve predictions.
-- **Endpoints**:
-  - `/predict`: Accepts loan application data for single or batch predictions.
-  - `/past-predictions`: Retrieves historical prediction data.
+```
+                         ┌────────────────────────────┐
+ CSV files ─► raw_data ─►│ Airflow: data_ingestion    │─► good_data ─┐
+                         │  read → validate (Great    │              │
+                         │  Expectations) → move →    │─► bad_data   │
+                         │  Teams alert + statistics  │              │
+                         └────────────────────────────┘              ▼
+                         ┌────────────────────────────┐      ┌───────────────┐
+                         │ Airflow: data_prediction   │─────►│ FastAPI model │──► PostgreSQL
+                         │  detect new files → score  │      │   service     │   (past predictions)
+                         └────────────────────────────┘      └───────────────┘
+                                                                    ▲
+                                                Streamlit app ──────┘
+                                      (single input, CSV batch, history)
+```
 
-#### **Database**
-- PostgreSQL stores historical predictions, making them accessible through the web app and API for future reference.
+## Components
 
----
+| Component | What it does | Where |
+|---|---|---|
+| Model service | FastAPI `POST /prediction` for one or many applications | `streamlit_app/fast_api.py`, `airflow_loan/fastapi_app/` |
+| Web application | Streamlit pages: prediction (manual form or CSV upload) and past predictions | `streamlit_app/pages/` |
+| Database | PostgreSQL table of predictions with date, source (manual or batch) and inputs | `streamlit_app/database.py` |
+| Ingestion DAG | Reads a raw file, validates it with Great Expectations, routes it to `good_data` or `bad_data`, sends a Teams alert on failure, stores statistics | `airflow_loan/dags/data_ingestion.py` |
+| Prediction DAG | Detects newly validated files and sends them to the model service | `airflow_loan/dags/data_prediction.py` |
+| Data issue generator | Notebook that injects missing values, outliers and wrong types to test the pipeline | `notebook/issues_generation.ipynb` |
+| Data splitter | Splits the dataset into many CSV files to simulate real-time submissions | `scripts/split_dataset.py` |
 
-### 2. **Data Issue Generation Notebook**
-- Jupyter Notebook designed to simulate and introduce data quality issues in the loan application dataset.
-- Issues introduced:
-  - **Missing Values**: Introduces missing data for required fields.
-  - **Outliers**: Inserts extreme values in numeric fields.
-  - **Data Type Mismatches**: Simulates incorrect data types.
+## Model
 
----
+Features used by the service: number of dependents, education, employment status, annual income, loan amount, loan term and CIBIL score. Inputs are encoded and scaled, then scored by a logistic regression model (`models/`).
 
-### 3. **Data Generation Script**
-- `loan_approval_splitting_files.py` generates loan application data in CSV format.
-- Mimics real-time submissions, creating raw data files to be processed by the ingestion pipeline.
+Model selection was done in `Laon_approval.ipynb` on a held-out test set of 854 applications:
 
----
+| Model | Test accuracy |
+|---|---:|
+| Logistic regression | 0.917 |
+| Random forest | 0.963 |
+| Gradient boosting | 0.966 |
+| XGBoost | 0.958 |
 
-### 4. **Data Ingestion Pipeline**
-- Managed through an Apache Airflow DAG for automated data ingestion and validation.
-  
-#### **Airflow DAG: Data Ingestion**
-- **Tasks**:
-  1. `read-data`: Reads raw loan application data from the `raw-data` folder.
-  2. `validate-and-move`: Validates data integrity (e.g., missing values, data types) and moves valid data to the `good-data` folder.
+Tree-based models clearly outperform the linear baseline in the notebook. The deployed service currently loads the logistic regression artefact. Replacing it with a tree-based model is a one-file change and the first improvement on the list below.
 
----
+## Run it
 
-### 5. **Prediction Job Pipeline**
-- Another Airflow DAG automates predictions based on newly ingested data.
+```bash
+git clone https://github.com/Thierry-Celestin/loan-prediction.git
+cd loan-prediction
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
 
-#### **Airflow DAG: Prediction Job**
-- **Tasks**:
-  1. `check_for_new_data`: Scans the `good-data` folder for new files.
-  2. `make_predictions`: Sends the new data to the prediction model API, stores results in the database.
+Model service and web application:
 
----
+```bash
+cd streamlit_app
+uvicorn fast_api:app --port 8000
+streamlit run pages/prediction_page.py
+```
 
-## Installation
+Pipelines (Airflow with Docker, from `airflow_loan/`):
 
-### **Prerequisites**
-- Python 3.7+
-- PostgreSQL
-- Docker (optional, recommended for deployment)
-- Airflow
+```bash
+docker compose up --build
+```
 
-### **Setup Instructions**
-1. Clone the repository:
-    ```bash
-    git clone https://github.com/your-username/loan_approval_prediction.git
-    cd loan_approval_prediction
-    ```
-2. Create and activate a virtual environment:
-    ```bash
-    python -m venv venv
-    source venv/bin/activate  # On Windows: `venv\Scripts\activate`
-    ```
-3. Install dependencies:
-    ```bash
-    pip install -r requirements.txt
-    ```
-4. Start the FastAPI model service:
-    ```bash
-    uvicorn app.main:app --reload
-    ```
-5. Start the Streamlit web application:
-    ```bash
-    streamlit run app/webapp.py
-    ```
+The Airflow interface lets you trigger and monitor `data_ingestion` and `data_prediction`.
+Set `TEAMS_WEBHOOK_URL` in `.env` to receive validation alerts in Microsoft Teams; without it, alerts are skipped.
 
----
+## Limitations and next steps
 
-## Usage
+- Connection settings in `streamlit_app/database.py` are local development values. Move them to environment variables before any deployment.
+- Deploy the best-performing tree-based model from the comparison above, with tracked experiments.
+- Add automated tests for the API and for the validation rules.
 
-### **Web Application**
-- Access the prediction page: `http://127.0.0.1:8501`
-- Submit loan data manually or upload CSV files for batch predictions.
+## Author
 
-### **API (Model Service)**
-- Make predictions via a POST request to `/predict`:
-    ```bash
-    curl -X POST 'http://127.0.0.1:8000/predict' \
-    -H 'Content-Type: application/json' \
-    -d '{"loan_amount": 10000, "income": 50000, ...}'
-    ```
-- Retrieve past predictions via GET request to `/past-predictions`.
+Thierry Célestin Légué Doho: [GitHub](https://github.com/Thierry-Celestin)
 
-### **Airflow DAGs**
-- Access the Airflow UI to trigger and monitor the `data_ingestion_dag` and `prediction_job_dag`. Both DAGs can run on a schedule or be manually triggered.
-
----
-
-## Contributors
-- Sravan Kumar Mudireddy
-- Niveda Nadarassin
-- Madhukesava Natava
-- Thierry Celestin Legue Doho
-- Ananya Gownivari Ravindrareddy
-
----
-
-## Support
-For support or inquiries, please contact us.
+Contributors: Sravan Kumar Mudireddy, Niveda Nadarassin, Madhukesava Natava, Thierry Célestin Légué Doho, Ananya Gownivari Ravindrareddy.
