@@ -12,7 +12,7 @@ GOOD_DATA_FOLDER = '/opt/airflow/data/good_data'
 BAD_DATA_FOLDER = '/opt/airflow/data/bad_data'
 
 # Load Microsoft Teams webhook URL from environment variables
-TEAMS_WEBHOOK_URL = os.getenv("TEAMS_WEBHOOK_URL", "https://epitafr.webhook.office.com/webhookb2/f1019b08-a732-4629-9d6c-71ae099a1ab8@3534b3d7-316c-4bc9-9ede-605c860f49d2/IncomingWebhook/98613744245c4ecaa14804025dde45ae/a60e4745-65fd-42a0-b620-8f8baa403ad1/V22TCvHdPTjPnm4qYKq79k2bKo17S1xH8FtgFPS-b1Ib41")
+TEAMS_WEBHOOK_URL = os.getenv("TEAMS_WEBHOOK_URL", "")
 
 # Ensure that 'good_data' and 'bad_data' folders exist
 def ensure_folders_exist():
@@ -97,6 +97,10 @@ def validate_data(**kwargs):
 # Function to send an alert to Microsoft Teams if validation fails
 def send_teams_alert(file_path, failed_columns):
     import requests
+
+    if not TEAMS_WEBHOOK_URL:
+        logging.warning("TEAMS_WEBHOOK_URL is not set: Teams alert skipped.")
+        return
 
     message = {
         "title": "Data Validation Failed",
